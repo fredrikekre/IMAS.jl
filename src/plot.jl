@@ -14,24 +14,25 @@ function HelpPlots.recipe_dispatch(arg::IDS)
 end
 
 #= =========== =#
-#  PlotExtrema  #
+#  PlotExtrema1  #
 #= =========== =#
-mutable struct PlotExtrema
+mutable struct PlotExtrema1
+    ids::IMAS.IDS # reference to top level IDS to avoid garbage collection
     yext::Vector{Float64} # the extrema of y that are observed
     ylim::Vector{Float64} # the y limits of the plot
     active::Bool # should the y limits be touched
 end
 
-function PlotExtrema()
-    return PlotExtrema([Inf, -Inf], [-Inf, Inf], false)
+function PlotExtrema1(ids)
+    return PlotExtrema1(ids, [Inf, -Inf], [-Inf, Inf], false)
 end
 
 """
-    update_limits!(plot_extrema::PlotExtrema, y::Vector{T}, x::Vector{T}) where {T<:Real}
+    update_limits!(plot_extrema::PlotExtrema1, y::Vector{T}, x::Vector{T}) where {T<:Real}
 
 Update plot limits based on y value
 """
-function update_limits!(plot_extrema::PlotExtrema, y::Vector{T}, x::Vector{T}) where {T<:Real}
+function update_limits!(plot_extrema::PlotExtrema1, y::Vector{T}, x::Vector{T}) where {T<:Real}
     irho = argmin_abs(x, 0.85)
 
     if maximum(abs.(@views y[irho:end])) / (1 + maximum(abs.(@views y[1:irho]))) > 3
@@ -41,7 +42,7 @@ function update_limits!(plot_extrema::PlotExtrema, y::Vector{T}, x::Vector{T}) w
     return update_limits!(plot_extrema, @views y[1:irho])
 end
 
-function update_limits!(plot_extrema::PlotExtrema, y::AbstractVector{T}) where {T<:Real}
+function update_limits!(plot_extrema::PlotExtrema1, y::AbstractVector{T}) where {T<:Real}
     plot_extrema.yext[1] = min(plot_extrema.yext[1], minimum(y))
     plot_extrema.yext[2] = max(plot_extrema.yext[2], maximum(y))
 
@@ -1369,7 +1370,7 @@ end
 #= ========= =#
 #  transport  #
 #= ========= =#
-@recipe function plot_ct1d(ct1d__electrons__energy::IMAS.core_transport__model___profiles_1d___electrons__energy, ::Val{:flux}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_ct1d(ct1d__electrons__energy::IMAS.core_transport__model___profiles_1d___electrons__energy, ::Val{:flux}, plot_extrema::PlotExtrema1=PlotExtrema1(ct1d__electrons__energy))
     @series begin
         markershape --> :none
         title := "Electron energy flux"
@@ -1380,7 +1381,7 @@ end
     end
 end
 
-@recipe function plot_ct1d(ct1d__total_ion_energy::IMAS.core_transport__model___profiles_1d___total_ion_energy, ::Val{:flux}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_ct1d(ct1d__total_ion_energy::IMAS.core_transport__model___profiles_1d___total_ion_energy, ::Val{:flux}, plot_extrema::PlotExtrema1=PlotExtrema1(ct1d__total_ion_energy))
     @series begin
         markershape --> :none
         title := "Total ion energy flux"
@@ -1391,7 +1392,7 @@ end
     end
 end
 
-@recipe function plot_ct1d(ct1d__electrons__particles::IMAS.core_transport__model___profiles_1d___electrons__particles, ::Val{:flux}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_ct1d(ct1d__electrons__particles::IMAS.core_transport__model___profiles_1d___electrons__particles, ::Val{:flux}, plot_extrema::PlotExtrema1=PlotExtrema1(ct1d__electrons__particles))
     @series begin
         update_limits!(plot_extrema, ct1d__electrons__particles.flux)
         if plot_extrema.active
@@ -1405,7 +1406,7 @@ end
     end
 end
 
-@recipe function plot_ct1d(ct1d__ion___particles::IMAS.core_transport__model___profiles_1d___ion___particles, ::Val{:flux}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_ct1d(ct1d__ion___particles::IMAS.core_transport__model___profiles_1d___ion___particles, ::Val{:flux}, plot_extrema::PlotExtrema1=PlotExtrema1(ct1d__ion___particles))
     ion = parent(ct1d__ion___particles)
     @series begin
         update_limits!(plot_extrema, ct1d__ion___particles.flux)
@@ -1420,7 +1421,7 @@ end
     end
 end
 
-@recipe function plot_ct1d(ct1d__momentum_tor::IMAS.core_transport__model___profiles_1d___momentum_tor, ::Val{:flux}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_ct1d(ct1d__momentum_tor::IMAS.core_transport__model___profiles_1d___momentum_tor, ::Val{:flux}, plot_extrema::PlotExtrema1=PlotExtrema1(ct1d__momentum_tor))
     @series begin
         markershape --> :none
         title := "Momentum flux"
@@ -1448,7 +1449,7 @@ function transport_channel_paths(ions::AbstractVector{<:IDS}, ions_list::Abstrac
     return paths
 end
 
-@recipe function plot_ct1d(ct1d::IMAS.core_transport__model___profiles_1d, plots_extrema::Vector{PlotExtrema}=PlotExtrema[]; only=nothing, ions=Symbol[])
+@recipe function plot_ct1d(ct1d::IMAS.core_transport__model___profiles_1d, plots_extrema::Vector{PlotExtrema1}=PlotExtrema1[]; only=nothing, ions=Symbol[])
     id = recipe_dispatch(ct1d)
     assert_type_and_record_argument(id, Union{Nothing,Int}, "Plot only this subplot number"; only)
     assert_type_and_record_argument(id, AbstractVector{Symbol}, "List of ions"; ions)
@@ -1465,7 +1466,7 @@ end
     for (k, path) in enumerate(paths)
         if length(plots_extrema) < k
             resize!(plots_extrema, k)
-            plots_extrema[k] = PlotExtrema()
+            plots_extrema[k] = PlotExtrema1()
         end
         if k == only || only === nothing
             if path[end] !== nothing && !ismissing(ct1d, [path; :flux]) && sum(abs.(getproperty(goto(ct1d, path), :flux))) > 0.0
@@ -1482,7 +1483,7 @@ end
 
 @recipe function plot_core_transport_model(
     model::IMAS.core_transport__model{T},
-    plots_extrema::Vector{PlotExtrema}=PlotExtrema[];
+    plots_extrema::Vector{PlotExtrema1}=PlotExtrema1[];
     ions=Symbol[:my_ions],
     time0=global_time(model)
 ) where {T<:Real}
@@ -1531,7 +1532,7 @@ end
     end
     rhos = unique(rhos)
 
-    plots_extrema = PlotExtrema[]
+    plots_extrema = PlotExtrema1[]
 
     if dd !== nothing
         tot_source = IMAS.core_sources__source{T}()
@@ -1574,11 +1575,11 @@ end
 #= ============ =#
 #  core_sources  #
 #= ============ =#
-@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:electrons__energy}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:electrons__energy}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1d))
     return cs1d.electrons, Val(:energy), plot_extrema
 end
 
-@recipe function plot_source1d(cs1de::IMAS.core_sources__source___profiles_1d___electrons, v::Val{:energy}, plot_extrema::PlotExtrema=PlotExtrema();
+@recipe function plot_source1d(cs1de::IMAS.core_sources__source___profiles_1d___electrons, v::Val{:energy}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1de);
     name="",
     label="",
     integrated=false,
@@ -1643,7 +1644,7 @@ end
     end
 end
 
-@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:total_ion_energy}, plot_extrema::PlotExtrema=PlotExtrema();
+@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:total_ion_energy}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1d);
     name="",
     label="",
     integrated=false,
@@ -1707,11 +1708,11 @@ end
     end
 end
 
-@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:electrons__particles}, plot_extrema::PlotExtrema=PlotExtrema())
+@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:electrons__particles}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1d))
     return cs1d.electrons, Val(:particles), plot_extrema
 end
 
-@recipe function plot_source1d(cs1de::IMAS.core_sources__source___profiles_1d___electrons, v::Val{:particles}, plot_extrema::PlotExtrema=PlotExtrema();
+@recipe function plot_source1d(cs1de::IMAS.core_sources__source___profiles_1d___electrons, v::Val{:particles}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1de);
     name="",
     label="",
     integrated=false,
@@ -1780,7 +1781,7 @@ end
     end
 end
 
-@recipe function plot_source1d(cs1di::IMAS.core_sources__source___profiles_1d___ion, v::Val{:particles}, plot_extrema::PlotExtrema=PlotExtrema();
+@recipe function plot_source1d(cs1di::IMAS.core_sources__source___profiles_1d___ion, v::Val{:particles}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1di);
     name="",
     label="",
     integrated=false,
@@ -1849,7 +1850,7 @@ end
     end
 end
 
-@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:momentum_tor}, plot_extrema::PlotExtrema=PlotExtrema();
+@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:momentum_tor}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1d);
     name="",
     label="",
     integrated=false,
@@ -1905,7 +1906,7 @@ end
     end
 end
 
-@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:j_parallel}, plot_extrema::PlotExtrema=PlotExtrema();
+@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, v::Val{:j_parallel}, plot_extrema::PlotExtrema1=PlotExtrema1(cs1d);
     name="",
     label="",
     integrated=false,
@@ -1970,7 +1971,7 @@ function source_name_identifier(source::Union{IMAS.core_sources__source,Nothing}
     return name, identifier, idx
 end
 
-@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, plots_extrema::Vector{PlotExtrema}=PlotExtrema[];
+@recipe function plot_source1d(cs1d::IMAS.core_sources__source___profiles_1d, plots_extrema::Vector{PlotExtrema1}=PlotExtrema1[];
     name="",
     label="",
     integrated=false,
@@ -2013,7 +2014,7 @@ end
     for (k, path) in enumerate(paths)
         if length(plots_extrema) < k
             resize!(plots_extrema, k)
-            plots_extrema[k] = PlotExtrema()
+            plots_extrema[k] = PlotExtrema1(cs1d)
         end
         if k == only || only === nothing
             @series begin
@@ -2042,7 +2043,7 @@ end
     end
 end
 
-@recipe function plot_source(source::IMAS.core_sources__source, plots_extrema::Vector{PlotExtrema}=PlotExtrema[]; time0=global_time(source))
+@recipe function plot_source(source::IMAS.core_sources__source, plots_extrema::Vector{PlotExtrema1}=PlotExtrema1[]; time0=global_time(source))
     id = recipe_dispatch(source)
     assert_type_and_record_argument(id, Float64, "Time to plot"; time0)
 
@@ -2072,7 +2073,7 @@ end
     end
 
     # find plot extrema for each of the channels
-    plots_extrema = PlotExtrema[]
+    plots_extrema = PlotExtrema1[]
     all_indexes = Int[source.identifier.index for source in cs.source]
     exclude_indexes = Int[]
     if aggregate_radiation
@@ -2102,7 +2103,6 @@ end
             @series begin
                 color := :orange
                 ions := ions
-                hold_on_to_this_to_avoid_GC := tmp_source
                 tmp_source, plots_extrema
             end
         end
@@ -2117,7 +2117,6 @@ end
                 @series begin
                     color := color
                     ions := ions
-                    hold_on_to_this_to_avoid_GC := tmp_source
                     tmp_source, plots_extrema
                 end
             end
@@ -2132,7 +2131,6 @@ end
             color := :black
             min_power := 0.0
             ions := ions
-            hold_on_to_this_to_avoid_GC := tmp_source
             tmp_source, plots_extrema
         end
     end
